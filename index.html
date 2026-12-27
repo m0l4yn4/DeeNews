@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>คลังข่าวทำคลิป</title>
+<meta name="claude:search" content="แอพรวมข่าวต่างประเทศเรื่องเกม การเงิน อนิเมะ การ์ตูน และอนิเมะจีน สำหรับทำคลิป มีสรุปภาษาไทย เช็กลิสต์งาน ประวัติ ถังขยะ และร่างสคริปต์ การ์ดซ้อนกันโทนเขียวมิ้นต์">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F3F2EA;--card:#fff;--ink:#0B1D17;--sub:#4d625b;--acc:#0F6B5B;--on:#fff;--soft:#CFF5EA;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0B1D17;--card:#122b24;--ink:#eafaf4;--sub:#9dbdb2;--acc:#7FE0C7;--on:#0B1D17;--soft:#0F3D36;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0B1D17;--card:#122b24;--ink:#eafaf4;--sub:#9dbdb2;--acc:#7FE0C7;--on:#0B1D17;--soft:#0F3D36;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 'IBM Plex Sans Thai',sans-serif}
+main{max-width:620px;margin:auto;padding:20px 16px 48px}
+h1,h3,button{font-family:Kanit,sans-serif}
+h1{margin:0 0 16px;font-size:28px}
+h3{margin:2px 0 4px;font-size:18px;line-height:1.45;font-weight:500}
+.stack button{display:block;width:100%;border:0;border-radius:32px;padding:11px 24px 25px;margin-top:-16px;text-align:left;font-size:16px;position:relative;box-shadow:0 6px 14px #0b1d1730;cursor:pointer}
+.stack button:first-child{margin:0}
+.stack button.sel{padding-bottom:36px;font-weight:700;font-size:20px}
+.stack button.sel::after{content:'✓';float:right}
+button{font-size:14px;border:1px solid var(--acc);background:none;color:var(--acc);border-radius:99px;padding:6px 14px;cursor:pointer}
+button.main{background:var(--acc);color:var(--on);width:100%;padding:12px;font-size:16px;margin:16px 0 4px}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #1CA88A;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.row .on{background:var(--acc);color:var(--on)}
+input[type=search]{width:100%;padding:10px 16px;border-radius:99px;border:1px solid #1CA88A66;background:var(--card);color:var(--ink);font:inherit}
+article{background:var(--card);border-radius:24px;padding:16px 18px;margin:12px 0}
+small,#msg{color:var(--sub)}
+p{margin:6px 0;white-space:pre-wrap}
+summary{cursor:pointer;color:var(--acc);font-weight:600}
+a{color:var(--acc)}
+.check{background:var(--soft);border-radius:16px;padding:8px 12px;display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:10px 0}
+input[type=checkbox]{accent-color:#1CA88A;width:17px;height:17px;vertical-align:-3px}
+.stack{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stack button,.stack button:first-child,.stack button.sel{margin:0;padding:12px 16px;border-radius:22px;font-size:15px}
+.stack button.sel{outline:3px solid #1CA88A}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>คลังข่าวทำคลิป</h1>
+<div class="stack" id="cats"></div>
+<button class="main" id="up" disabled>อัปเดตข่าว</button>
+<div id="msg" role="status">กำลังเปิดคลังข่าว…</div>
+<div class="row"><button id="exp">สำรองข้อมูล</button><button id="imp">กู้จากไฟล์สำรอง</button><input type="file" id="file" accept=".json" hidden></div>
+<div class="row" id="tabs"></div>
+<input type="search" id="q" placeholder="ค้นหาข่าว" aria-label="ค้นหาข่าว">
+<div id="list"></div>
+</main>
+<script>
+const CATS={all:'ทั้งหมด',trend:'คำค้นฮิต 7 วัน',game:'เกม',money:'การเงิน',anime:'อนิเมะ',toon:'การ์ตูน',donghua:'อนิเมะจีน',tech:'เทคโนโลยี',movie:'หนัง/ซีรีส์',music:'เพลง',sport:'กีฬา',science:'วิทยาศาสตร์',world:'ข่าวโลก'};
+const PAL=[['#0B1D17','#fff'],['#0F3D36','#fff'],['#0F6B5B','#fff'],['#1CA88A','#06140f'],['#7FE0C7','#0B1D17'],['#CFF5EA','#0B1D17']];
+let trends={},geo='TH';
+function renderTrends(){
+ const days=trends[geo]||{},sum={};
+ for(const d of Object.values(days))for(const [t,[n,title,url]] of Object.entries(d)){const x=sum[t]||={t,n:0,d:0,title,url};x.n+=n;x.d++}
+ const top=Object.values(sum).sort((a,b)=>b.n-a.n).slice(0,20);
+ const geos=h('div',{className:'row'},...[['TH','ไทย'],['US','สหรัฐฯ']].map(([g,l])=>h('button',{textContent:l,className:g===geo?'on':'',onclick:()=>{geo=g;render()}})));
+ $('list').replaceChildren(geos,h('p',{},h('small',{textContent:`จาก Google Trends สะสมแล้ว ${Object.keys(days).length}/7 วัน ยอดค้นเป็นค่าประมาณ`})),
+  ...top.map((x,k)=>h('article',{},h('h3',{textContent:`${k+1}. ${x.t}`}),h('small',{textContent:`ประมาณ ${x.n.toLocaleString()}+ ครั้ง · ติดเทรนด์ ${x.d} วัน`}),h('p',{textContent:x.title}),
+   h('div',{className:'row'},h('a',{href:'https://www.youtube.com/results?search_query='+encodeURIComponent(x.t),target:'_blank',rel:'noopener',textContent:'ดูคลิปใน YouTube'}),
+    /^https?:\/\//.test(x.url)&&h('a',{href:x.url,target:'_blank',rel:'noopener',textContent:'อ่านข่าว'}),
+    h('button',{textContent:'คัดลอกคำสั่งคิดคลิป',onclick:e=>navigator.clipboard.writeText(`คิดหัวข้อคลิปสั้น 3 แบบ พร้อมประโยคเปิดและแฮชแท็ก จากคำค้นยอดฮิต "${x.t}" ข่าวที่เกี่ยวข้อง: ${x.title} ${x.url}`).then(()=>e.target.textContent='คัดลอกแล้ว',()=>e.target.textContent='คัดลอกไม่สำเร็จ')})))));
+}
+const TABS={new:'ยังไม่ทำ',doing:'กำลังทำ',done:'ทำแล้ว',star:'ติดดาว',hist:'ประวัติ',trash:'ถังขยะ'};
+const STEPS=['เขียนสคริปต์','อัดเสียง','ตัดต่อ','โพสต์แล้ว'];
+const KEY='clipnews',$=id=>document.getElementById(id),items=new Map(),open=new Set();
+let cat='all',tab='new',saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+Object.values(saved).forEach(i=>items.set(i.id,i));
+const say=t=>$('msg').textContent=t;
+function h(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(Boolean));return e}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved))}catch{say('บันทึกไม่สำเร็จ พื้นที่เบราว์เซอร์อาจเต็ม')}};
+function save(it){items.set(it.id,it);saved[it.id]=it;persist();render()}
+const stat=i=>{const c=i.checks||[];return c[3]?'done':c.some(Boolean)?'doing':'new'};
+function render(){
+ $('cats').replaceChildren(...Object.entries(CATS).map(([k,v],n)=>{const b=h('button',{textContent:v,className:k===cat?'sel':'',onclick:()=>{cat=k;render()}});const [bg,fg]=PAL[n%6];b.style.cssText=`background:${bg};color:${fg}`;return b}));
+ $('tabs').hidden=$('q').hidden=cat==='trend';
+ if(cat==='trend')return renderTrends();
+ const inCat=[...items.values()].filter(i=>cat==='all'||i.cat===cat);
+ const match=(i,t)=>t==='trash'?i.trash:!i.trash&&(t==='hist'||(t==='star'?i.star:stat(i)===t));
+ $('tabs').replaceChildren(...Object.entries(TABS).map(([k,v])=>h('button',{textContent:`${v} ${inCat.filter(i=>match(i,k)).length}`,className:k===tab?'on':'',onclick:()=>{tab=k;render()}})));
+ const q=$('q').value.toLowerCase();
+ const list=inCat.filter(i=>match(i,tab)&&(i.title+i.orig).toLowerCase().includes(q)).sort((a,b)=>b.at-a.at).slice(0,100);
+ let day='';const out=[];
+ for(const i of list){
+  if(i.day!==day){day=i.day;out.push(h('p',{},h('small',{textContent:'เก็บเมื่อ '+day})))}
+  const prompt=`เขียนสคริปต์คลิปสั้นภาษาไทย 60 วินาที มีประโยคเปิดดึงความสนใจ เนื้อหา และปิดท้าย จากข่าวนี้ (เปิดลิงก์เพื่อตรวจข้อเท็จจริง)\n${i.orig}\n${i.detail}\n${i.url}`;
+  const more=h('details',{open:open.has(i.id)},h('summary',{textContent:'รายละเอียดข่าว'}),h('p',{textContent:i.detail||'แหล่งข่าวไม่ได้ให้คำโปรย กดอ่านต้นฉบับ'}),h('p',{},h('small',{textContent:'หัวข้อเดิม: '+i.orig})),
+   /^https?:\/\//.test(i.url)&&h('a',{href:i.url,target:'_blank',rel:'noopener',textContent:'อ่านต้นฉบับ: '+i.source}),
+   h('div',{className:'row'},h('button',{textContent:'คัดลอกคำสั่งให้ AI เขียนสคริปต์',onclick:async e=>{try{await navigator.clipboard.writeText(prompt);e.target.textContent='คัดลอกแล้ว'}catch{e.target.textContent='คัดลอกไม่สำเร็จ'}}})));
+  more.ontoggle=()=>more.open?open.add(i.id):open.delete(i.id);
+  const checks=h('div',{className:'check'},...STEPS.map((s,n)=>{const c=h('input',{type:'checkbox',checked:!!(i.checks||[])[n],onchange:()=>{const a=STEPS.map((_,m)=>!!(i.checks||[])[m]);a[n]=c.checked;save({...i,checks:a})}});return h('label',{},c,' '+s)}));
+  out.push(h('article',{},h('small',{textContent:`${CATS[i.cat]||''} · ${i.source}`}),h('h3',{textContent:i.title}),more,checks,
+   h('div',{className:'row'},h('button',{textContent:i.star?'★ ติดดาวแล้ว':'☆ ติดดาว',onclick:()=>save({...i,star:!i.star})}),h('button',{textContent:i.trash?'กู้คืน':'ไม่สนใจ ลบออก',onclick:()=>save({...i,trash:!i.trash})}))));
+ }
+ $('list').replaceChildren(...(out.length?out:[h('p',{textContent:'ยังไม่มีข่าวในช่องนี้'})]));
+}
+async function load(){
+ say('กำลังโหลดข่าว…');
+ try{const r=await fetch('news.json',{cache:'no-store'});if(!r.ok)throw 0;
+  for(const n of await r.json())items.set(n.id,{...n,...saved[n.id]});
+  say('โหลดข่าวล่าสุดแล้ว')}
+ catch{say('ยังไม่มีข่าว ให้รัน Actions ในรีโปก่อน')}
+ try{trends=await(await fetch('trends.json',{cache:'no-store'})).json()}catch{}
+ render();
+}
+$('q').oninput=render;
+$('up').textContent='โหลดข่าวล่าสุด';$('up').disabled=false;$('up').onclick=load;
+$('exp').onclick=()=>{const a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(saved)],{type:'application/json'})),download:'clipnews-backup.json'});a.click()};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());Object.values(d).forEach(i=>{if(i.id){saved[i.id]=i;items.set(i.id,i)}});persist();render();say('กู้ข้อมูลแล้ว')}catch{say('ไฟล์สำรองใช้ไม่ได้')}};
+load();
+</script>
+</body>
+</html>

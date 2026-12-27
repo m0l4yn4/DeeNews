@@ -1,0 +1,114 @@
+import os, sys, json, re, html, hashlib, time, urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone, timedelta
+from deep_translator import GoogleTranslator
+
+def notify():
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic or not os.path.exists("notify.json"):
+        return
+    owner, repo = os.environ["GITHUB_REPOSITORY"].split("/")
+    body = json.load(open("notify.json", encoding="utf-8"))
+    body.update(topic=topic, click=f"https://{owner}.github.io/{repo}/")
+    urllib.request.urlopen(urllib.request.Request("https://ntfy.sh/", json.dumps(body).encode()), timeout=30)
+
+if sys.argv[1:] == ["notify"]:
+    notify()
+    raise SystemExit
+
+# เพิ่ม/ลบแหล่งข่าวได้ที่นี่
+FEEDS = {
+ "game": ["https://www.gamespot.com/feeds/game-news/", "https://www.eurogamer.net/feed"],
+ "money": ["https://feeds.bbci.co.uk/news/business/rss.xml", "https://www.cnbc.com/id/10000664/device/rss/rss.html"],
+ "anime": ["https://www.animenewsnetwork.com/news/rss.xml", "https://myanimelist.net/rss/news.xml"],
+ "toon": ["https://www.cartoonbrew.com/feed", "https://www.animationmagazine.net/feed/"],
+ "donghua": ["https://news.google.com/rss/search?q=donghua+when:7d&hl=en-US&gl=US&ceid=US:en"],
+ "tech": ["https://www.theverge.com/rss/index.xml"],
+ "movie": ["https://variety.com/feed/"],
+ "music": ["https://www.billboard.com/feed/"],
+ "sport": ["https://feeds.bbci.co.uk/sport/rss.xml"],
+ "science": ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"],
+ "world": ["https://feeds.bbci.co.uk/news/world/rss.xml"],
+}
+tr = GoogleTranslator(source="auto", target="th")
+
+def clean(s):
+    return " ".join(re.sub(r"<[^>]+>", " ", html.unescape(s or "")).split())[:700]
+
+def thai(s):
+    try:
+        return tr.translate(s) or s if s else ""
+    except Exception:
+        return s
+
+def entries(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (personal news reader)"})
+    root = ET.fromstring(urllib.request.urlopen(req, timeout=30).read().strip())
+    for e in root.iter():
+        if e.tag.split("}")[-1] not in ("item", "entry"):
+            continue
+        d = {}
+        for c in e:
+            k = c.tag.split("}")[-1]
+            d.setdefault(k, c.text or c.get("href"))
+        yield d
+
+try:
+    news = json.load(open("news.json", encoding="utf-8"))
+except (FileNotFoundError, ValueError):
+    news = []
+seen = {n["id"] for n in news}
+before = len(news)
+now = datetime.now(timezone(timedelta(hours=7)))
+ok = 0
+for cat, urls in FEEDS.items():
+    for url in urls:
+        try:
+            for d in list(entries(url))[:6]:
+                link, title = (d.get("link") or "").strip(), clean(d.get("title"))
+                i = "n" + hashlib.sha1(link.encode()).hexdigest()[:12]
+                if not link or not title or i in seen:
+                    continue
+                seen.add(i)
+                detail = "" if "news.google" in url else clean(d.get("description") or d.get("summary"))
+                news.append({"id": i, "cat": cat, "orig": title, "title": thai(title), "detail": thai(detail),
+                             "url": link, "source": url.split("/")[2], "day": now.strftime("%Y-%m-%d"), "at": int(time.time() * 1000)})
+            ok += 1
+        except Exception as ex:
+            print("ข้าม", url, ex)
+if not ok:
+    raise SystemExit("ดึงข่าวไม่ได้เลยสักแหล่ง")
+news.sort(key=lambda n: n["at"], reverse=True)
+json.dump(news[:3000], open("news.json", "w", encoding="utf-8"), ensure_ascii=False)
+
+# คำค้นมาแรง เก็บย้อนหลัง 7 วัน
+try:
+    trends = json.load(open("trends.json", encoding="utf-8"))
+except (FileNotFoundError, ValueError):
+    trends = {}
+today, oldest = now.strftime("%Y-%m-%d"), (now - timedelta(days=6)).strftime("%Y-%m-%d")
+for geo in ("TH", "US"):
+    days = {d: v for d, v in trends.get(geo, {}).items() if d >= oldest}
+    try:
+        req = urllib.request.Request(f"https://trends.google.com/trending/rss?geo={geo}", headers={"User-Agent": "Mozilla/5.0"})
+        for item in ET.fromstring(urllib.request.urlopen(req, timeout=30).read()).iter("item"):
+            f = {}
+            for e in item.iter():
+                f.setdefault(e.tag.split("}")[-1], (e.text or "").strip())
+            raw = f.get("approx_traffic", "0").upper().replace(",", "").rstrip("+")
+            mult = {"K": 1000, "M": 1000000}.get(raw[-1:], 1)
+            count = int(float(raw.rstrip("KM") or 0) * mult)
+            day = days.setdefault(today, {})
+            old = day.get(f["title"], [0])[0]
+            headline = f.get("news_item_title", "")
+            day[f["title"]] = [max(count, old), thai(headline) if geo == "US" else headline, f.get("news_item_url", "")]
+    except Exception as ex:
+        print("ข้าม trends", geo, ex)
+    trends[geo] = days
+json.dump(trends, open("trends.json", "w", encoding="utf-8"), ensure_ascii=False)
+
+added = len(news) - before
+if added:
+    hot = sorted(trends["TH"].get(today, {}).items(), key=lambda x: -x[1][0])[:3]
+    msg = "คำค้นมาแรง: " + ", ".join(t for t, _ in hot) if hot else "เปิดดูข่าวได้เลย"
+    json.dump({"title": f"ข่าวใหม่ {added} เรื่อง", "message": msg}, open("notify.json", "w", encoding="utf-8"), ensure_ascii=False)
