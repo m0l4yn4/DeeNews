@@ -39,6 +39,9 @@ input[type=checkbox]{accent-color:#1CA88A;width:17px;height:17px;vertical-align:
 .stack button.sel{outline:3px solid #1CA88A}
 [hidden]{display:none!important}
 .pic,iframe{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:0;border-radius:16px;margin:8px 0}
+.stack{grid-template-columns:repeat(3,1fr);gap:6px}
+.stack button,.stack button:first-child,.stack button.sel{padding:8px 6px;font-size:13px;text-align:center}
+.stack button.sel::after{content:none}
 </style>
 </head>
 <body>
@@ -53,7 +56,7 @@ input[type=checkbox]{accent-color:#1CA88A;width:17px;height:17px;vertical-align:
 <div id="list"></div>
 </main>
 <script>
-const CATS={all:'ทั้งหมด',trend:'คำค้นฮิต 7 วัน',game:'เกม',money:'การเงิน',anime:'อนิเมะ',toon:'การ์ตูน',donghua:'อนิเมะจีน',tech:'เทคโนโลยี',movie:'หนัง/ซีรีส์',music:'เพลง',sport:'กีฬา',science:'วิทยาศาสตร์',world:'ข่าวโลก'};
+const CATS={all:'ทั้งหมด',trend:'คำค้นฮิต 7 วัน',thai:'ข่าวไทย',weather:'สภาพอากาศ',space:'อวกาศ/SpaceX',viral:'ไวรัล/เรื่องแปลก',scam:'เตือนภัย',celeb:'บันเทิง/ดารา',game:'เกม',money:'การเงิน',anime:'อนิเมะ',toon:'การ์ตูน',donghua:'อนิเมะจีน',tech:'เทคโนโลยี',movie:'หนัง/ซีรีส์',music:'เพลงไทย+สากล',cdrama:'ซีรีส์จีน',ai:'ข่าว AI',github:'GitHub มาแรง',free:'ของแจกฟรี',marvel:'มาร์เวล',sport:'กีฬา',science:'วิทยาศาสตร์',world:'ข่าวโลก'};
 const PAL=[['#0B1D17','#fff'],['#0F3D36','#fff'],['#0F6B5B','#fff'],['#1CA88A','#06140f'],['#7FE0C7','#0B1D17'],['#CFF5EA','#0B1D17']];
 let trends={},geo='TH';
 function renderTrends(){
@@ -105,6 +108,20 @@ function render(){
    h('div',{className:'row'},h('button',{textContent:i.star?'★ ติดดาวแล้ว':'☆ ติดดาว',onclick:()=>save({...i,star:!i.star})}),h('button',{textContent:i.trash?'กู้คืน':'ไม่สนใจ ลบออก',onclick:()=>save({...i,trash:!i.trash})}))));
  }
  $('list').replaceChildren(...(out.length?out:[h('p',{textContent:'ยังไม่มีข่าวในช่องนี้'})]));
+ if(cat==='weather')$('list').prepend(wxBox());
+}
+let wx;
+async function loadWx(lat,lon,name){
+ wx={name,lines:['กำลังโหลด…']};
+ try{const {daily:d}=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7`)).json();
+  wx.lines=d.time.map((t,k)=>`${new Date(t+'T12:00').toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short'})}  ${Math.round(d.temperature_2m_min[k])}–${Math.round(d.temperature_2m_max[k])}°C  โอกาสฝน ${d.precipitation_probability_max[k]}%`)}
+ catch{wx.lines=['โหลดพยากรณ์ไม่สำเร็จ']}
+ if(cat==='weather')render();
+}
+function wxBox(){
+ if(!wx)loadWx(13.75,100.5,'กรุงเทพฯ');
+ return h('article',{},h('h3',{textContent:'พยากรณ์ 7 วัน · '+wx.name}),h('p',{textContent:wx.lines.join('\n')}),h('small',{textContent:'ข้อมูลจาก Open-Meteo.com '}),
+  h('button',{textContent:'ใช้ตำแหน่งของฉัน',onclick:()=>navigator.geolocation.getCurrentPosition(p=>{loadWx(p.coords.latitude,p.coords.longitude,'ตำแหน่งของคุณ');render()},()=>say('เปิดตำแหน่งไม่ได้'))}));
 }
 async function load(){
  say('กำลังโหลดข่าว…');

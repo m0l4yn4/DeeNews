@@ -1,4 +1,4 @@
-import os, sys, json, re, html, hashlib, time, urllib.request
+import os, sys, json, re, urllib.parse, html, hashlib, time, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
@@ -17,6 +17,14 @@ if sys.argv[1:] == ["notify"]:
     notify()
     raise SystemExit
 
+def gnews(q, lang="en-US", country="US"):
+    q = urllib.parse.quote(q + " when:7d")
+    return f"https://news.google.com/rss/search?q={q}&hl={lang}&gl={country}&ceid={country}:{lang[:2]}"
+
+# ใส่ชื่อผู้ใช้ GitHub ที่อยากติดตาม เช่น ["torvalds"]
+FOLLOW = []
+WEEK = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+
 # เพิ่ม/ลบแหล่งข่าวได้ที่นี่
 FEEDS = {
  "game": ["https://www.gamespot.com/feeds/game-news/", "https://www.eurogamer.net/feed"],
@@ -26,7 +34,18 @@ FEEDS = {
  "donghua": ["https://news.google.com/rss/search?q=donghua+when:7d&hl=en-US&gl=US&ceid=US:en"],
  "tech": ["https://www.theverge.com/rss/index.xml"],
  "movie": ["https://variety.com/feed/"],
- "music": ["https://www.billboard.com/feed/"],
+ "music": ["https://www.billboard.com/feed/", gnews("เพลงไทย", "th", "TH")],
+ "cdrama": [gnews('"Chinese drama" OR cdrama'), "https://dramapanda.com/feed"],
+ "ai": ["https://techcrunch.com/category/artificial-intelligence/feed/", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"],
+ "github": [f"https://api.github.com/search/repositories?q=created:>{WEEK}&sort=stars&order=desc&per_page=10"] + [f"https://github.com/{u}.atom" for u in FOLLOW],
+ "free": ["https://www.gamerpower.com/api/giveaways?sort-by=date"],
+ "thai": ["https://www.matichon.co.th/feed", "https://www.khaosod.co.th/feed", "https://news.google.com/rss?hl=th&gl=TH&ceid=TH:th"],
+ "weather": [gnews("พยากรณ์อากาศ OR พายุ OR ฝนตกหนัก", "th", "TH")],
+ "space": ["https://spacenews.com/feed/", "https://www.space.com/feeds/all", gnews("SpaceX OR Starlink OR satellite launch")],
+ "viral": ["https://rss.upi.com/news/odd_news.rss", gnews("ไวรัล", "th", "TH")],
+ "scam": [gnews("มิจฉาชีพ OR แก๊งคอลเซ็นเตอร์ OR หลอกลงทุน", "th", "TH")],
+ "celeb": [gnews("ดารา OR บันเทิง", "th", "TH")],
+ "marvel": [gnews('Marvel OR "Avengers Doomsday" OR "Doctor Doom"'), "https://www.superherohype.com/feed"],
  "sport": ["https://feeds.bbci.co.uk/sport/rss.xml"],
  "science": ["https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"],
  "world": ["https://feeds.bbci.co.uk/news/world/rss.xml"],
@@ -44,7 +63,18 @@ def thai(s):
 
 def entries(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (personal news reader)"})
-    root = ET.fromstring(urllib.request.urlopen(req, timeout=30).read().strip())
+    raw = urllib.request.urlopen(req, timeout=30).read().strip()
+    if "api.github.com" in url:
+        for r in json.loads(raw)["items"]:
+            yield {"link": r["html_url"], "title": r["full_name"],
+                   "description": f'{r["description"] or ""} | ดาว {r["stargazers_count"]:,} | ภาษา {r["language"] or "-"}'}
+        return
+    if "gamerpower.com" in url:
+        for g in json.loads(raw):
+            yield {"link": g["open_giveaway_url"], "title": g["title"], "img": g.get("image", ""),
+                   "description": f'หมดเขต {g.get("end_date")} | {g.get("platforms")} | {g.get("description")}'}
+        return
+    root = ET.fromstring(raw)
     for e in root.iter():
         if e.tag.split("}")[-1] not in ("item", "entry"):
             continue
@@ -78,7 +108,7 @@ for cat, urls in FEEDS.items():
                     continue
                 seen.add(i)
                 detail = "" if "news.google" in url else clean(d.get("description") or d.get("summary"))
-                news.append({"id": i, "cat": cat, "orig": title, "title": thai(title), "detail": thai(detail),
+                news.append({"id": i, "cat": cat, "orig": title, "title": title if "api.github" in url else thai(title), "detail": thai(detail),
                              "url": link, "feedimg": d.get("img", ""), "source": url.split("/")[2], "day": now.strftime("%Y-%m-%d"), "at": int(time.time() * 1000)})
             ok += 1
         except Exception as ex:
