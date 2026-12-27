@@ -1,5 +1,6 @@
 import os, sys, json, re, html, hashlib, time, urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from deep_translator import GoogleTranslator
 
@@ -51,6 +52,12 @@ def entries(url):
         for c in e:
             k = c.tag.split("}")[-1]
             d.setdefault(k, c.text or c.get("href"))
+            u = c.get("url") or ""
+            if u and (k == "thumbnail" or "image" in (c.get("type", "") + c.get("medium", "")) or re.search(r"\.(jpe?g|png|webp)", u, re.I)):
+                d.setdefault("img", u)
+        m = re.search(r'<img[^>]+src=["\'](https://[^"\']+)', (d.get("encoded") or "") + (d.get("description") or ""))
+        if m:
+            d.setdefault("img", html.unescape(m.group(1)))
         yield d
 
 try:
@@ -72,13 +79,35 @@ for cat, urls in FEEDS.items():
                 seen.add(i)
                 detail = "" if "news.google" in url else clean(d.get("description") or d.get("summary"))
                 news.append({"id": i, "cat": cat, "orig": title, "title": thai(title), "detail": thai(detail),
-                             "url": link, "source": url.split("/")[2], "day": now.strftime("%Y-%m-%d"), "at": int(time.time() * 1000)})
+                             "url": link, "feedimg": d.get("img", ""), "source": url.split("/")[2], "day": now.strftime("%Y-%m-%d"), "at": int(time.time() * 1000)})
             ok += 1
         except Exception as ex:
             print("ข้าม", url, ex)
 if not ok:
     raise SystemExit("ดึงข่าวไม่ได้เลยสักแหล่ง")
 news.sort(key=lambda n: n["at"], reverse=True)
+
+def media(n):
+    img, vid = n.pop("feedimg", ""), ""
+    if "news.google" not in n["url"]:
+        try:
+            req = urllib.request.Request(n["url"], headers={"User-Agent": "Mozilla/5.0 (personal news reader)"})
+            page = urllib.request.urlopen(req, timeout=15).read(800000).decode("utf-8", "ignore")
+            for tag in re.findall(r"<meta[^>]+>", page):
+                if re.search(r'["\']og:image["\']', tag):
+                    m = re.search(r'content=["\']([^"\']+)', tag)
+                    if m:
+                        img = html.unescape(m.group(1))
+                        break
+            m = re.search(r"youtube(?:-nocookie)?\.com/embed/([\w-]{11})", page)
+            vid = m.group(1) if m else ""
+        except Exception as ex:
+            print("ไม่ได้รูป", n["url"], ex)
+    n["img"], n["vid"] = img, vid
+
+# เติมรูปและวิดีโอให้ข่าวใหม่ รวมถึงข่าวเก่าที่ยังไม่มี
+with ThreadPoolExecutor(8) as pool:
+    list(pool.map(media, [n for n in news if "img" not in n][:200]))
 json.dump(news[:3000], open("news.json", "w", encoding="utf-8"), ensure_ascii=False)
 
 # คำค้นมาแรง เก็บย้อนหลัง 7 วัน

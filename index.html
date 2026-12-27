@@ -38,6 +38,7 @@ input[type=checkbox]{accent-color:#1CA88A;width:17px;height:17px;vertical-align:
 .stack button,.stack button:first-child,.stack button.sel{margin:0;padding:12px 16px;border-radius:22px;font-size:15px}
 .stack button.sel{outline:3px solid #1CA88A}
 [hidden]{display:none!important}
+.pic,iframe{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:0;border-radius:16px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -94,8 +95,13 @@ function render(){
    /^https?:\/\//.test(i.url)&&h('a',{href:i.url,target:'_blank',rel:'noopener',textContent:'อ่านต้นฉบับ: '+i.source}),
    h('div',{className:'row'},h('button',{textContent:'คัดลอกคำสั่งให้ AI เขียนสคริปต์',onclick:async e=>{try{await navigator.clipboard.writeText(prompt);e.target.textContent='คัดลอกแล้ว'}catch{e.target.textContent='คัดลอกไม่สำเร็จ'}}})));
   more.ontoggle=()=>more.open?open.add(i.id):open.delete(i.id);
+  const web=u=>/^https?:\/\//.test(u);
+  const pic=web(i.img)&&h('img',{className:'pic',loading:'lazy',referrerPolicy:'no-referrer',alt:'',src:i.img,onerror:e=>e.target.remove()});
+  const media=h('div',{className:'row'},web(i.img)&&h('a',{href:i.img,target:'_blank',rel:'noopener noreferrer',textContent:'เปิดรูปเต็ม (กดค้างเพื่อบันทึก)'}),
+   h('a',{href:i.vid?'https://www.youtube.com/watch?v='+i.vid:'https://www.youtube.com/results?search_query='+encodeURIComponent(i.orig),target:'_blank',rel:'noopener',textContent:i.vid?'ดูวิดีโอจากข่าว':'ค้นวิดีโอใน YouTube'}));
+  if(/^[\w-]{11}$/.test(i.vid))more.append(h('iframe',{loading:'lazy',allowFullscreen:true,title:'วิดีโอจากข่าว',src:'https://www.youtube-nocookie.com/embed/'+i.vid}));
   const checks=h('div',{className:'check'},...STEPS.map((s,n)=>{const c=h('input',{type:'checkbox',checked:!!(i.checks||[])[n],onchange:()=>{const a=STEPS.map((_,m)=>!!(i.checks||[])[m]);a[n]=c.checked;save({...i,checks:a})}});return h('label',{},c,' '+s)}));
-  out.push(h('article',{},h('small',{textContent:`${CATS[i.cat]||''} · ${i.source}`}),h('h3',{textContent:i.title}),more,checks,
+  out.push(h('article',{},h('small',{textContent:`${CATS[i.cat]||''} · ${i.source}`}),pic,h('h3',{textContent:i.title}),media,more,checks,
    h('div',{className:'row'},h('button',{textContent:i.star?'★ ติดดาวแล้ว':'☆ ติดดาว',onclick:()=>save({...i,star:!i.star})}),h('button',{textContent:i.trash?'กู้คืน':'ไม่สนใจ ลบออก',onclick:()=>save({...i,trash:!i.trash})}))));
  }
  $('list').replaceChildren(...(out.length?out:[h('p',{textContent:'ยังไม่มีข่าวในช่องนี้'})]));
